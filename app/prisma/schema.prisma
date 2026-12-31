@@ -1,0 +1,36 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../app/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        String   @id @default(cuid())
+  name      String
+  email     String?   @unique
+  mobileNumber String   @unique
+  dateOfBirth DateTime 
+  isOnboarded Boolean @default(false)
+  phoneVerified Boolean @default(false)
+  createdAt DateTime @default(now())
+}
+
+// One pending OTP per mobile number. Kept separate from User so an OTP can
+// be sent before the user record exists (sign-up) as well as for login.
+model PhoneOtp {
+  id           String   @id @default(cuid())
+  mobileNumber String   @unique
+  otpHash      String
+  expiresAt    DateTime
+  attempts     Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
