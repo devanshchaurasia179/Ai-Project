@@ -64,6 +64,13 @@ export async function POST(req: NextRequest) {
 
     // The mobile number comes from the verified token, never from the body.
     // New users are created here; a user without onboarding is completed.
+    // Email verified via Google before the User row existed (see /api/auth/google).
+    let email = auth.email;
+    if (email) {
+      const taken = await prisma.user.findUnique({ where: { email } });
+      if (taken && taken.mobileNumber !== auth.mobileNumber) email = undefined;
+    }
+
     const user = await prisma.user.upsert({
       where: { mobileNumber: auth.mobileNumber },
       create: {
@@ -72,8 +79,9 @@ export async function POST(req: NextRequest) {
         dateOfBirth,
         phoneVerified: true,
         isOnboarded: true,
+        email,
       },
-      update: { name, dateOfBirth, phoneVerified: true, isOnboarded: true },
+      update: { name, dateOfBirth, phoneVerified: true, isOnboarded: true, ...(email && { email }) },
     });
 
     // New users' tokens had no userId, so issue a fresh one that includes it

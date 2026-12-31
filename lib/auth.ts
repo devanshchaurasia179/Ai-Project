@@ -8,6 +8,8 @@ export type AuthTokenPayload = {
   mobileNumber: string;
   /** User id; absent until the user has completed registration. */
   userId?: string;
+  /** Google-verified email, held until the User record exists. */
+  email?: string;
 };
 
 function getSecret(): Uint8Array {
@@ -17,7 +19,10 @@ function getSecret(): Uint8Array {
 }
 
 export async function signAuthToken(payload: AuthTokenPayload): Promise<string> {
-  const jwt = new SignJWT({ mobileNumber: payload.mobileNumber })
+  const jwt = new SignJWT({
+    mobileNumber: payload.mobileNumber,
+    ...(payload.email && { email: payload.email }),
+  })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(`${TOKEN_MAX_AGE_SECONDS}s`);
@@ -47,7 +52,11 @@ export async function verifyAuthToken(
   try {
     const { payload } = await jwtVerify(token, getSecret(), { algorithms: ["HS256"] });
     if (typeof payload.mobileNumber !== "string") return null;
-    return { mobileNumber: payload.mobileNumber, userId: payload.sub };
+    return {
+      mobileNumber: payload.mobileNumber,
+      userId: payload.sub,
+      email: typeof payload.email === "string" ? payload.email : undefined,
+    };
   } catch {
     return null;
   }

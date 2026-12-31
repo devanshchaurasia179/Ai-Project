@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { normalizeIndianPhone } from "@/lib/apitxt";
 import { AUTH_COOKIE, TOKEN_MAX_AGE_SECONDS, signAuthToken } from "@/lib/auth";
+import { GOOGLE_PENDING_COOKIE, readPendingEmail } from "@/lib/google";
 
 const MAX_ATTEMPTS = 5; // wrong guesses allowed per OTP
 
@@ -86,7 +87,13 @@ export async function POST(req: NextRequest) {
         })
       : null;
 
-    const token = await signAuthToken({ mobileNumber, userId: user?.id });
+    // Email verified earlier via "Continue with Google" rides along for onboarding.
+    const googleEmail = await readPendingEmail(req.cookies.get(GOOGLE_PENDING_COOKIE)?.value);
+    const token = await signAuthToken({
+      mobileNumber,
+      userId: user?.id,
+      email: googleEmail ?? undefined,
+    });
 
     const res = NextResponse.json(
       {
@@ -106,6 +113,7 @@ export async function POST(req: NextRequest) {
       { status: 200 }
     );
 
+    res.cookies.set(GOOGLE_PENDING_COOKIE, "", { path: "/", maxAge: 0 });
     res.cookies.set(AUTH_COOKIE, token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
