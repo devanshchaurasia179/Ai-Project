@@ -10,6 +10,12 @@ export type AuthTokenPayload = {
   userId?: string;
   /** Google-verified email, held until the User record exists. */
   email?: string;
+  /**
+   * True once onboarding is complete. Lets proxy.ts keep /dashboard closed without a
+   * database query. Missing (older tokens) counts as false; GET /api/auth/session
+   * re-issues the token when the database says otherwise.
+   */
+  onboarded?: boolean;
 };
 
 function getSecret(): Uint8Array {
@@ -22,6 +28,7 @@ export async function signAuthToken(payload: AuthTokenPayload): Promise<string> 
   const jwt = new SignJWT({
     mobileNumber: payload.mobileNumber,
     ...(payload.email && { email: payload.email }),
+    ...(payload.onboarded && { onboarded: true }),
   })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
@@ -56,6 +63,7 @@ export async function verifyAuthToken(
       mobileNumber: payload.mobileNumber,
       userId: payload.sub,
       email: typeof payload.email === "string" ? payload.email : undefined,
+      onboarded: payload.onboarded === true,
     };
   } catch {
     return null;

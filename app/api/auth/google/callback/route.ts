@@ -61,7 +61,11 @@ export async function GET(req: NextRequest) {
       const email = await exchangeCodeForEmail(code, flow, req.nextUrl.origin);
       const user = await prisma.user.findUnique({ where: { email } });
       if (user?.isOnboarded) {
-        const token = await signAuthToken({ mobileNumber: user.mobileNumber, userId: user.id });
+        const token = await signAuthToken({
+          mobileNumber: user.mobileNumber,
+          userId: user.id,
+          onboarded: true,
+        });
         return finish(req, "onboarded", token);
       }
       return finish(req, "verify_phone", undefined, await signPendingEmail(email));

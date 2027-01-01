@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { normalizeIndianPhone } from "@/lib/apitxt";
 import { AUTH_COOKIE, TOKEN_MAX_AGE_SECONDS, signAuthToken } from "@/lib/auth";
 import { GOOGLE_PENDING_COOKIE, readPendingEmail } from "@/lib/google";
+import { PHONE_TAKEN_ERROR, isPhoneTakenForGoogle } from "@/lib/google-phone";
 
 const MAX_ATTEMPTS = 5; // wrong guesses allowed per OTP
 
@@ -34,6 +35,12 @@ export async function POST(req: NextRequest) {
       );
     }
     const { otp } = parsed.data;
+
+    // Same rule as send-otp, for an OTP requested before "Continue with Google".
+    const googleEmail = await readPendingEmail(req.cookies.get(GOOGLE_PENDING_COOKIE)?.value);
+    if (googleEmail && (await isPhoneTakenForGoogle(mobileNumber, googleEmail))) {
+      return NextResponse.json({ error: PHONE_TAKEN_ERROR }, { status: 409 });
+    }
 
     const record = await prisma.phoneOtp.findUnique({ where: { mobileNumber } });
     if (!record) {
@@ -74,34 +81,39 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // OTP is single-use
-    await prisma.phoneOtp.delete({ where: { mobileNumber } }).catch(() => {});
-
-    // Existing user: mark phone verified. New user: no record yet (name and
-    // dateOfBirth are required), so the token carries only the verified number.
-    const existingUser = await prisma.user.findUnique({ where: { mobileNumber } });
-    const user = existingUser
-      ? await prisma.user.update({
-          where: { id: existingUser.id },
-          data: { phoneVerified: true },
-        })
-      : null;
+    // Save the verified number right away, without waiting for onboarding. New users get
+    // a row with just the number (and the Google email, if it isn't another account's);
+    // onboarding fills in the rest.
+    let email = googleEmail ?? undefined;
+    if (email) {
+      const taken = await prisma.user.findUnique({ where: { email }, select: { mobileNumber: true } });
+      if (taken && taken.mobileNumber !== mobileNumber) email = undefined;
+    }
+    const user = await prisma.user.upsert({
+      where: { mobileNumber },
+      create: { mobileNumber, phoneVerified: true, email },
+      update: { phoneVerified: true },
+    });
 
     // Email verified earlier via "Continue with Google" rides along for onboarding.
-    const googleEmail = await readPendingEmail(req.cookies.get(GOOGLE_PENDING_COOKIE)?.value);
     const token = await signAuthToken({
       mobileNumber,
-      userId: user?.id,
+      userId: user.id,
       email: googleEmail ?? undefined,
+      onboarded: user.isOnboarded,
     });
+
+    // OTP is single-use. Deleted only after the user is saved and the token is signed,
+    // so a failure above leaves the code valid for a retry.
+    await prisma.phoneOtp.delete({ where: { mobileNumber } }).catch(() => {});
 
     const res = NextResponse.json(
       {
         message: "Phone verified successfully",
-        // false for new users (no record yet) and users who haven't finished onboarding
-        isOnboarded: user?.isOnboarded ?? false,
+        // false for new users and users who haven't finished onboarding
+        isOnboarded: user.isOnboarded,
         token,
-        user: user && {
+        user: {
           id: user.id,
           name: user.name,
           email: user.email,

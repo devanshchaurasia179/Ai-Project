@@ -4,6 +4,8 @@ import * as z from "zod";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { normalizeIndianPhone, sendOtpViaSms } from "@/lib/apitxt";
+import { GOOGLE_PENDING_COOKIE, readPendingEmail } from "@/lib/google";
+import { PHONE_TAKEN_ERROR, isPhoneTakenForGoogle } from "@/lib/google-phone";
 
 const OTP_TTL_MS = 5 * 60 * 1000; // OTP valid for 5 minutes
 const RESEND_COOLDOWN_MS = 60 * 1000; // at most one OTP per number per minute
@@ -36,6 +38,13 @@ export async function POST(req: NextRequest) {
         { error: "Enter a valid 10-digit Indian mobile number" },
         { status: 400 }
       );
+    }
+
+    // Signed in with Google: the number must not belong to another account. Checked
+    // before sending, so no SMS goes out for a number that can't be used here.
+    const googleEmail = await readPendingEmail(req.cookies.get(GOOGLE_PENDING_COOKIE)?.value);
+    if (googleEmail && (await isPhoneTakenForGoogle(mobileNumber, googleEmail))) {
+      return NextResponse.json({ error: PHONE_TAKEN_ERROR }, { status: 409 });
     }
 
     // Throttle resends for the same number

@@ -6,10 +6,61 @@
 }
 
 @theme inline {
+  --color-cream: #f7f3ea;
+  --color-brand: #1e3a8a;
+  --color-terracotta: #c4553a;
+  --color-beige: #f1e9da;
+  /* Landing page palette */
+  --color-paper: #fbf5ec;
+  --color-ink: #1b2a4a;
+  --color-ember: #d4672f;
+  --font-headline: var(--font-dm-serif);
+  --font-landing: var(--font-jakarta);
+  --font-display: var(--font-instrument-serif);
+  --font-heading: var(--font-oswald);
+  --font-subheading: var(--font-poppins);
+  --font-body: var(--font-jost);
+  --font-script: var(--font-dancing-script);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --animate-toast-in: toast-in 0.25s ease-out;
+  --animate-step-in: step-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-fade-in: fade-in 0.3s ease-out both;
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes step-in {
+    from {
+      opacity: 0;
+      transform: translateY(24px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+      transform: translateY(-8px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
 }
 
 @media (prefers-color-scheme: dark) {
@@ -22,5 +73,5 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans), Arial, Helvetica, sans-serif;
 }
